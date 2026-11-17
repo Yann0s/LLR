@@ -1,0 +1,17 @@
+[package]
+name = "llm-router-local"
+version = "0.1.0"
+edition = "2021"
+authors = ["Antigravity"]
+description = "Ultra-lightweight native Rust LLM Local Router (N0 Decision -> N1 Coding, N2 Audio, N3 Long-Context) for 8GB RAM CPU VPS/Mac/Linux paired with llama-server."
+license = "MIT"
+
+[[bin]]
+name = "llm-router"
+path = "src/main.rs"
+
+[profile.release]
+opt-level = 3
+lto = true
+codegen-units = 1
+strip = true

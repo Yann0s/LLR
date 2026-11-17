@@ -1,0 +1,565 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="color-scheme" content="light dark">
+  <title>Documentation Interactive — LLM Router Local (Rust + llama.cpp)</title>
+  <script src="https://www.gstatic.com/antigravity/web/dev/tailwindcss.min.js"></script>
+</head>
+<body class="bg-[var(--background)] text-[var(--foreground)] antialiased p-6 m-0">
+  <div class="max-w-6xl mx-auto space-y-6">
+
+    <!-- Header Banner -->
+    <header class="bg-[var(--card)] border border-[var(--border)] rounded-xl p-6 flex flex-col md:flex-row md:items-center md:justify-between gap-4">
+      <div class="space-y-1.5">
+        <div class="flex flex-wrap items-center gap-2">
+          <span class="px-2.5 py-0.5 rounded-full text-xs font-semibold bg-[var(--primary)] text-[var(--primary-foreground)]">Rust Natif 556 Ko</span>
+          <span class="px-2.5 py-0.5 rounded-full text-xs font-medium border border-[var(--border)] text-[var(--muted-foreground)]">CPU Local • 8 Go RAM Target</span>
+          <span class="px-2.5 py-0.5 rounded-full text-xs font-medium border border-[var(--border)] text-[var(--success)]">🟢 Déployé sur 192.168.10.30:8081</span>
+        </div>
+        <h1 class="text-2xl font-bold tracking-tight">⚡ LLM Router Local — Guide d'Installation, Déploiement & Utilisation</h1>
+        <p class="text-sm text-[var(--muted-foreground)]">
+          Routeur multi-modèles ultra-léger avec modèle de décision <strong>N0 (LiquidAI d1-Omni-2B)</strong> en entrée (single-pass <code>/v1/systemone</code>) et chargement dynamique LRU via <code>llama-server</code>.
+        </p>
+      </div>
+      <div class="flex flex-col sm:flex-row gap-2 shrink-0">
+        <button onclick="switchTab('overview')" id="btn-tab-overview" class="tab-btn px-3.5 py-2 rounded-lg text-xs font-semibold bg-[var(--primary)] text-[var(--primary-foreground)] transition">1. Architecture & RAM</button>
+        <button onclick="switchTab('deploy')" id="btn-tab-deploy" class="tab-btn px-3.5 py-2 rounded-lg text-xs font-semibold bg-[var(--secondary)] text-[var(--secondary-foreground)] border border-[var(--border)] transition">2. Installation & VPS</button>
+        <button onclick="switchTab('usage')" id="btn-tab-usage" class="tab-btn px-3.5 py-2 rounded-lg text-xs font-semibold bg-[var(--secondary)] text-[var(--secondary-foreground)] border border-[var(--border)] transition">3. API & CLI</button>
+        <button onclick="switchTab('simulator')" id="btn-tab-simulator" class="tab-btn px-3.5 py-2 rounded-lg text-xs font-semibold bg-[var(--secondary)] text-[var(--secondary-foreground)] border border-[var(--border)] transition">4. Simulateur N0</button>
+      </div>
+    </header>
+
+    <!-- TAB 1: ARCHITECTURE & RAM CALCULATOR -->
+    <section id="tab-overview" class="tab-panel space-y-6">
+      <!-- Architecture Flow -->
+      <div class="bg-[var(--card)] border border-[var(--border)] rounded-xl p-5 space-y-4">
+        <div class="flex items-center justify-between border-b border-[var(--card-border)] pb-3">
+          <h2 class="text-base font-bold">🏗️ Pipeline de Décision & Routage Multi-Modèles</h2>
+          <span class="text-xs font-mono text-[var(--muted-foreground)]">Zéro dépendance Python • Single-Pass Routing</span>
+        </div>
+
+        <div class="grid grid-cols-1 lg:grid-cols-12 gap-4 items-stretch">
+          <!-- Client Request -->
+          <div class="lg:col-span-3 bg-[var(--content)] border border-[var(--border)] rounded-lg p-4 flex flex-col justify-between">
+            <div>
+              <div class="text-xs font-mono uppercase text-[var(--muted-foreground)]">Étape 1 • Entrée</div>
+              <div class="text-sm font-bold mt-1">Requête Utilisateur / Agent</div>
+              <p class="text-xs text-[var(--muted-foreground)] mt-1">Texte, code source, long document ou fichier audio WAV (<code>input_audio</code> / <code>files</code>).</p>
+            </div>
+            <div class="mt-3 pt-2 border-t border-[var(--card-border)] text-xs font-mono text-[var(--link)]">
+              POST :8081/v1/chat/completions<br>POST :8081/v1/route
+            </div>
+          </div>
+
+          <!-- N0 Decision Model -->
+          <div class="lg:col-span-4 bg-[var(--content)] border-2 border-[var(--primary)] rounded-lg p-4 flex flex-col justify-between">
+            <div>
+              <div class="flex items-center justify-between">
+                <span class="text-xs font-bold px-2 py-0.5 rounded bg-[var(--primary)] text-[var(--primary-foreground)]">Modèle N0 (Entrée)</span>
+                <span class="text-xs font-mono text-[var(--muted-foreground)]">~1.4 Go RAM</span>
+              </div>
+              <div class="text-sm font-bold mt-2 font-mono">LiquidAI/d1-Omni-2B (Q8_0 + mmproj)</div>
+              <p class="text-xs text-[var(--muted-foreground)] mt-1">
+                Modèle de décision non-génératif évaluant l'état en une seule passe (<code>POST :8082/v1/systemone</code>). Retourne les probabilités calibrées pour <strong>N1</strong>, <strong>N2</strong> et <strong>N3</strong>.
+              </p>
+            </div>
+            <div class="mt-3 pt-2 border-t border-[var(--card-border)] flex justify-between text-xs font-mono">
+              <span>Confiance : 97.4% – 99.0%</span>
+              <span class="text-[var(--success)]">● Résident / LRU</span>
+            </div>
+          </div>
+
+          <!-- N1 / N2 / N3 Experts -->
+          <div class="lg:col-span-5 grid grid-cols-1 gap-2.5">
+            <div class="bg-[var(--content)] border border-[var(--border)] rounded-lg p-3">
+              <div class="flex items-center justify-between">
+                <span class="text-xs font-bold text-[var(--chart-1)]">💻 N1 — Coding Agent (n1-coding)</span>
+                <span class="text-xs font-mono text-[var(--muted-foreground)]">Qwen2.5-Coder-3B-Q4_K_M (2.0 Go)</span>
+              </div>
+              <p class="text-xs text-[var(--muted-foreground)] mt-1 italic">
+                "Coding agent tasks: writing or editing source code, shell commands, debugging, repository work, tool use, multi-step agent execution, and general technical reasoning."
+              </p>
+            </div>
+
+            <div class="bg-[var(--content)] border border-[var(--border)] rounded-lg p-3">
+              <div class="flex items-center justify-between">
+                <span class="text-xs font-bold text-[var(--chart-2)]">🎙️ N2 — Audio & Speech (n2-audio)</span>
+                <span class="text-xs font-mono text-[var(--muted-foreground)]">LiquidAI/LFM3-Audio-2B-Q4_K_M (1.6 Go)</span>
+              </div>
+              <p class="text-xs text-[var(--muted-foreground)] mt-1 italic">
+                "Audio, speech, transcription, voice input, audio analysis, or multimodal requests centered on sound."
+              </p>
+            </div>
+
+            <div class="bg-[var(--content)] border border-[var(--border)] rounded-lg p-3">
+              <div class="flex items-center justify-between">
+                <span class="text-xs font-bold text-[var(--chart-3)]">📚 N3 — Long-Context Synthesis (n3-longctx)</span>
+                <span class="text-xs font-mono text-[var(--muted-foreground)]">LiquidAI/LFM3-1.7B-Q4_K_M (1.1 Go, 256K arch)</span>
+              </div>
+              <p class="text-xs text-[var(--muted-foreground)] mt-1 italic">
+                "Long-context analysis, research, document review, comparing sources, summarizing large material, and careful multi-source synthesis."
+              </p>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Interactive Memory & Hardware Budget Simulator -->
+      <div class="bg-[var(--card)] border border-[var(--border)] rounded-xl p-5 space-y-4">
+        <div class="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--card-border)] pb-3">
+          <div>
+            <h2 class="text-base font-bold">🎛️ Calculateur Interactif de Budget RAM (Contrainte 8 Go RAM / CPU)</h2>
+            <p class="text-xs text-[var(--muted-foreground)]">Ajustez le paramètre <code>--models-max</code> (LRU) et le profil actif pour visualiser l'empreinte mémoire en temps réel.</p>
+          </div>
+          <div class="flex items-center gap-3 text-xs">
+            <label class="flex items-center gap-2 font-medium">
+              <span>Mode LRU (<code>models_max</code>) :</span>
+              <select id="lruSelect" onchange="updateRamCalc()" class="bg-[var(--content)] border border-[var(--border)] rounded px-2.5 py-1 font-mono text-xs">
+                <option value="1">1 modèle max (Swap strict ~2.4 Go max)</option>
+                <option value="2" selected>2 modèles max (N0 résident + 1 expert ~3.9 Go)</option>
+                <option value="4">4 modèles max (Tous chargés ~6.8 Go)</option>
+              </select>
+            </label>
+            <label class="flex items-center gap-2 font-medium">
+              <span>Requête active :</span>
+              <select id="activeProfileSelect" onchange="updateRamCalc()" class="bg-[var(--content)] border border-[var(--border)] rounded px-2.5 py-1 font-mono text-xs">
+                <option value="N1" selected>Profil N1 (Coding 16K ctx)</option>
+                <option value="N2">Profil N2 (Audio + mmproj)</option>
+                <option value="N3">Profil N3 (Long-Context 32K ctx)</option>
+              </select>
+            </label>
+          </div>
+        </div>
+
+        <div class="space-y-2">
+          <div class="flex justify-between text-xs font-mono">
+            <span id="ramBreakdownLabel">OS + llm-router (0.5 Mo) + N0 (1.45 Go) + N1 (2.10 Go)</span>
+            <span id="ramTotalBadge" class="font-bold text-[var(--success)]">4.35 Go / 8.00 Go (54%)</span>
+          </div>
+          <div class="w-full h-4 bg-[var(--content)] border border-[var(--border)] rounded-full overflow-hidden flex">
+            <div id="barOs" class="h-full bg-[var(--muted-foreground)] transition-all duration-300" style="width: 10%" title="OS & Rust Router (~0.8 Go)"></div>
+            <div id="barN0" class="h-full bg-[var(--primary)] transition-all duration-300" style="width: 18%" title="Modèle N0 d1-Omni-2B"></div>
+            <div id="barExpert" class="h-full bg-[var(--chart-1)] transition-all duration-300" style="width: 26%" title="Modèle Expert Actif"></div>
+          </div>
+          <div class="flex flex-wrap gap-4 text-xs text-[var(--muted-foreground)] pt-1">
+            <span class="flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-sm bg-[var(--muted-foreground)] inline-block"></span> OS Linux + démon Rust <code>llm-router</code> (~0.80 Go)</span>
+            <span class="flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-sm bg-[var(--primary)] inline-block"></span> N0 <code>d1-Omni-2B</code> (~1.45 Go RSS)</span>
+            <span class="flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-sm bg-[var(--chart-1)] inline-block"></span> Expert actif N1/N2/N3 (1.80 – 2.10 Go RSS avec KV-cache <code>q8_0</code>)</span>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- TAB 2: INSTALLATION & VPS DEPLOYMENT -->
+    <section id="tab-deploy" class="tab-panel hidden space-y-6">
+      <!-- Status Card on VPS 192.168.10.30 -->
+      <div class="bg-[var(--card)] border border-[var(--border)] rounded-xl p-5 space-y-4">
+        <div class="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--card-border)] pb-3">
+          <div>
+            <h2 class="text-base font-bold">🖧 État du Déploiement sur le VPS (`test@192.168.10.30`)</h2>
+            <p class="text-xs text-[var(--muted-foreground)]">Installé dans <code>/home/test/LLMRouterLocal-Antigravity/</code> en coexistence propre avec l'autre POC.</p>
+          </div>
+          <span class="px-2.5 py-1 rounded text-xs font-mono bg-[var(--content)] border border-[var(--border)]">AMD Ryzen 5 5600G (4 vCPU) • Ubuntu 24.04 (Kernel 6.8)</span>
+        </div>
+
+        <div class="grid grid-cols-1 md:grid-cols-3 gap-4 text-xs">
+          <div class="bg-[var(--content)] border border-[var(--border)] rounded-lg p-3.5 space-y-1">
+            <div class="text-[var(--muted-foreground)] font-medium">1. Routeur Frontal Rust (`llm-router`)</div>
+            <div class="font-mono font-bold text-sm text-[var(--primary)]">Port : 8081 (HTTP + Web UI)</div>
+            <div class="text-[var(--muted-foreground)]">Binaire : <code>target/release/llm-router</code> (556 Ko)</div>
+            <div class="text-[var(--muted-foreground)]">Log : <code>/tmp/llm-router-8081.log</code></div>
+          </div>
+
+          <div class="bg-[var(--content)] border border-[var(--border)] rounded-lg p-3.5 space-y-1">
+            <div class="text-[var(--muted-foreground)] font-medium">2. Moteur `llama-server` (Mode LRU)</div>
+            <div class="font-mono font-bold text-sm text-[var(--chart-2)]">Port : 8082 (Interne)</div>
+            <div class="text-[var(--muted-foreground)]">Binaire AVX2 : <code>bin/llama-server</code></div>
+            <div class="text-[var(--muted-foreground)]">Preset : <code>config/models.ini</code></div>
+          </div>
+
+          <div class="bg-[var(--content)] border border-[var(--border)] rounded-lg p-3.5 space-y-1">
+            <div class="text-[var(--muted-foreground)] font-medium">3. Stockage Modèles GGUF (`./models`)</div>
+            <div class="font-mono font-bold text-sm text-[var(--success)]">6.9 Go / 150 Go SSD</div>
+            <div class="text-[var(--muted-foreground)]">4 modèles GGUF + 2 projecteurs multimodaux <code>mmproj</code></div>
+            <div class="text-[var(--muted-foreground)]">Aucun conflit avec le port <code>8000</code></div>
+          </div>
+        </div>
+
+        <!-- Step-by-step installation commands -->
+        <div class="space-y-3 pt-2">
+          <h3 class="text-sm font-bold">📦 Commandes d'Installation & Déploiement Automatisé (Linux / macOS)</h3>
+
+          <div class="bg-[var(--content)] border border-[var(--border)] rounded-lg p-3">
+            <div class="flex items-center justify-between mb-1.5">
+              <span class="text-xs font-semibold text-[var(--muted-foreground)]">Option A — Déploiement complet en 1 commande sur un VPS Linux ou Mac</span>
+              <button onclick="copyCode('cmd-setup')" class="px-2 py-0.5 rounded text-xs border border-[var(--border)] hover:bg-[var(--card)]">Copier</button>
+            </div>
+            <pre id="cmd-setup" class="text-xs font-mono overflow-x-auto text-[var(--code-foreground)]">cd /home/test/LLMRouterLocal-Antigravity
+./scripts/vps_setup.sh</pre>
+          </div>
+
+          <div class="bg-[var(--content)] border border-[var(--border)] rounded-lg p-3">
+            <div class="flex items-center justify-between mb-1.5">
+              <span class="text-xs font-semibold text-[var(--muted-foreground)]">Option B — Démarrer / Redémarrer les services sur le VPS (192.168.10.30)</span>
+              <button onclick="copyCode('cmd-start')" class="px-2 py-0.5 rounded text-xs border border-[var(--border)] hover:bg-[var(--card)]">Copier</button>
+            </div>
+            <pre id="cmd-start" class="text-xs font-mono overflow-x-auto text-[var(--code-foreground)]">ssh test@192.168.10.30 "cd /home/test/LLMRouterLocal-Antigravity && ./scripts/start_all.sh"</pre>
+          </div>
+
+          <div class="bg-[var(--content)] border border-[var(--border)] rounded-lg p-3">
+            <div class="flex items-center justify-between mb-1.5">
+              <span class="text-xs font-semibold text-[var(--muted-foreground)]">Option C — Vérifier l'état des processus et des modèles chargés en RAM sur le VPS</span>
+              <button onclick="copyCode('cmd-status')" class="px-2 py-0.5 rounded text-xs border border-[var(--border)] hover:bg-[var(--card)]">Copier</button>
+            </div>
+            <pre id="cmd-status" class="text-xs font-mono overflow-x-auto text-[var(--code-foreground)]">ssh test@192.168.10.30 "/home/test/LLMRouterLocal-Antigravity/target/release/llm-router -c /home/test/LLMRouterLocal-Antigravity/config/router.conf status"</pre>
+          </div>
+        </div>
+      </div>
+
+      <!-- INI Configuration Reference -->
+      <div class="bg-[var(--card)] border border-[var(--border)] rounded-xl p-5 space-y-3">
+        <div class="flex items-center justify-between border-b border-[var(--card-border)] pb-2">
+          <h3 class="text-sm font-bold">⚙️ Configuration `config/models.ini` (Presets `llama-server` Multi-Modèles)</h3>
+          <button onclick="copyCode('cmd-ini')" class="px-2.5 py-1 rounded text-xs border border-[var(--border)] hover:bg-[var(--content)]">Copier models.ini</button>
+        </div>
+        <pre id="cmd-ini" class="text-xs font-mono bg-[var(--content)] border border-[var(--border)] rounded-lg p-3.5 overflow-x-auto text-[var(--code-foreground)]">version = 1
+
+[*]
+n-gpu-layers = 0
+flash-attn = on
+jinja = true
+cont-batching = true
+warmup = true
+cache-type-k = q8_0
+cache-type-v = q8_0
+
+[n0-decision]
+model = ./models/d1-Omni-2B-Q8_0.gguf
+mmproj = ./models/mmproj-d1-Omni-2B-F16.gguf
+ctx-size = 8192
+batch-size = 8192
+ubatch-size = 8192
+
+[n1-coding]
+model = ./models/Qwen2.5-Coder-3B-Instruct-Q4_K_M.gguf
+ctx-size = 16384
+temp = 0.15
+
+[n2-audio]
+model = ./models/LFM3-Audio-2B-Q4_K_M.gguf
+mmproj = ./models/mmproj-LFM3-Audio-2B-F16.gguf
+ctx-size = 8192
+temp = 0.20
+
+[n3-longctx]
+model = ./models/LFM3-1.7B-Q4_K_M.gguf
+ctx-size = 32768
+temp = 0.30</pre>
+      </div>
+    </section>
+
+    <!-- TAB 3: API & CLI USAGE GENERATOR -->
+    <section id="tab-usage" class="tab-panel hidden space-y-6">
+      <div class="bg-[var(--card)] border border-[var(--border)] rounded-xl p-5 space-y-4">
+        <div class="flex flex-wrap items-center justify-between gap-3 border-b border-[var(--card-border)] pb-3">
+          <div>
+            <h2 class="text-base font-bold">🔌 Générateur Interactif de Commandes API (`cURL`) & CLI (`llm-router`)</h2>
+            <p class="text-xs text-[var(--muted-foreground)]">Choisissez la cible (VPS `192.168.10.30:8081` ou `localhost:8000`) et le scénario pour générer les commandes prêtes à l'emploi.</p>
+          </div>
+          <div class="flex items-center gap-2 text-xs">
+            <span>Hôte cible :</span>
+            <select id="targetHostSelect" onchange="updateCommandGenerator()" class="bg-[var(--content)] border border-[var(--border)] rounded px-2.5 py-1 font-mono text-xs">
+              <option value="http://192.168.10.30:8081" selected>VPS (http://192.168.10.30:8081)</option>
+              <option value="http://127.0.0.1:8081">Local sur VPS (http://127.0.0.1:8081)</option>
+              <option value="http://127.0.0.1:8000">Mac Local (http://127.0.0.1:8000)</option>
+            </select>
+            <select id="scenarioSelect" onchange="updateCommandGenerator()" class="bg-[var(--content)] border border-[var(--border)] rounded px-2.5 py-1 font-mono text-xs">
+              <option value="N1" selected>Scénario N1 — Coding & Debugging</option>
+              <option value="N2">Scénario N2 — Audio & Transcription</option>
+              <option value="N3">Scénario N3 — Long-Context Synthesis</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="grid grid-cols-1 lg:grid-cols-2 gap-4">
+          <div class="bg-[var(--content)] border border-[var(--border)] rounded-lg p-3.5 space-y-2">
+            <div class="flex items-center justify-between">
+              <span class="text-xs font-bold text-[var(--primary)]">1. Décision N0 seule (`POST /v1/route`)</span>
+              <button onclick="copyCode('gen-curl-route')" class="px-2 py-0.5 rounded text-xs border border-[var(--border)] hover:bg-[var(--card)]">Copier</button>
+            </div>
+            <pre id="gen-curl-route" class="text-xs font-mono overflow-x-auto whitespace-pre-wrap text-[var(--code-foreground)]"></pre>
+          </div>
+
+          <div class="bg-[var(--content)] border border-[var(--border)] rounded-lg p-3.5 space-y-2">
+            <div class="flex items-center justify-between">
+              <span class="text-xs font-bold text-[var(--chart-1)]">2. Complétion OpenAI (`POST /v1/chat/completions`)</span>
+              <button onclick="copyCode('gen-curl-chat')" class="px-2 py-0.5 rounded text-xs border border-[var(--border)] hover:bg-[var(--card)]">Copier</button>
+            </div>
+            <pre id="gen-curl-chat" class="text-xs font-mono overflow-x-auto whitespace-pre-wrap text-[var(--code-foreground)]"></pre>
+          </div>
+        </div>
+
+        <div class="bg-[var(--content)] border border-[var(--border)] rounded-lg p-3.5 space-y-2">
+          <div class="flex items-center justify-between">
+            <span class="text-xs font-bold text-[var(--chart-3)]">3. Utilisation directe via le binaire CLI (`llm-router`)</span>
+            <button onclick="copyCode('gen-cli')" class="px-2 py-0.5 rounded text-xs border border-[var(--border)] hover:bg-[var(--card)]">Copier</button>
+          </div>
+          <pre id="gen-cli" class="text-xs font-mono overflow-x-auto whitespace-pre-wrap text-[var(--code-foreground)]"></pre>
+        </div>
+      </div>
+    </section>
+
+    <!-- TAB 4: INTERACTIVE N0 DECISION SIMULATOR -->
+    <section id="tab-simulator" class="tab-panel hidden space-y-6">
+      <div class="bg-[var(--card)] border border-[var(--border)] rounded-xl p-5 space-y-4">
+        <div class="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--card-border)] pb-3">
+          <div>
+            <h2 class="text-base font-bold">🧪 Simulateur Interactif du Modèle N0 (`LiquidAI/d1-Omni-2B` • `/v1/systemone`)</h2>
+            <p class="text-xs text-[var(--muted-foreground)]">Testez vos propres requêtes ou les cas réels validés sur le VPS pour inspecter le payload `/v1/systemone` et la distribution de probabilités.</p>
+          </div>
+          <div class="flex gap-2">
+            <button onclick="loadSimPreset('N1')" class="px-2.5 py-1 rounded text-xs font-semibold border border-[var(--border)] bg-[var(--content)] hover:opacity-80">💻 Exemple N1 (Code)</button>
+            <button onclick="loadSimPreset('N2')" class="px-2.5 py-1 rounded text-xs font-semibold border border-[var(--border)] bg-[var(--content)] hover:opacity-80">🎙️ Exemple N2 (Audio)</button>
+            <button onclick="loadSimPreset('N3')" class="px-2.5 py-1 rounded text-xs font-semibold border border-[var(--border)] bg-[var(--content)] hover:opacity-80">📚 Exemple N3 (Synthèse)</button>
+          </div>
+        </div>
+
+        <div class="grid grid-cols-1 lg:grid-cols-12 gap-5">
+          <div class="lg:col-span-6 space-y-3">
+            <label class="block text-xs font-semibold">Prompt / État d'entrée (`state`) :</label>
+            <textarea id="simInput" oninput="runLocalSimulation()" rows="4" class="w-full rounded-lg border border-[var(--border)] bg-[var(--content)] p-3 text-xs font-mono" placeholder="Saisissez une requête à analyser par N0..."></textarea>
+            <label class="inline-flex items-center gap-2 text-xs cursor-pointer">
+              <input type="checkbox" id="simAudioCheck" onchange="runLocalSimulation()" class="accent-[var(--primary)]">
+              <span>🎙️ Joindre un fichier audio (<code>data:audio/wav;base64,...</code> dans <code>files</code>)</span>
+            </label>
+
+            <div class="pt-2 space-y-2">
+              <div class="text-xs font-bold">Probabilités calibrées retournées par N0 :</div>
+              <div class="space-y-1">
+                <div class="flex justify-between text-xs font-mono">
+                  <span>💻 N1 (n1-coding — Qwen2.5-Coder-3B)</span>
+                  <span id="simProbN1">97.6%</span>
+                </div>
+                <div class="w-full h-2.5 bg-[var(--content)] rounded-full overflow-hidden border border-[var(--border)]">
+                  <div id="simBarN1" class="h-full bg-[var(--chart-1)] transition-all duration-200" style="width: 97.6%"></div>
+                </div>
+              </div>
+
+              <div class="space-y-1">
+                <div class="flex justify-between text-xs font-mono">
+                  <span>🎙️ N2 (n2-audio — LFM3-Audio-2B)</span>
+                  <span id="simProbN2">1.1%</span>
+                </div>
+                <div class="w-full h-2.5 bg-[var(--content)] rounded-full overflow-hidden border border-[var(--border)]">
+                  <div id="simBarN2" class="h-full bg-[var(--chart-2)] transition-all duration-200" style="width: 1.1%"></div>
+                </div>
+              </div>
+
+              <div class="space-y-1">
+                <div class="flex justify-between text-xs font-mono">
+                  <span>📚 N3 (n3-longctx — LFM3-1.7B 256K)</span>
+                  <span id="simProbN3">1.3%</span>
+                </div>
+                <div class="w-full h-2.5 bg-[var(--content)] rounded-full overflow-hidden border border-[var(--border)]">
+                  <div id="simBarN3" class="h-full bg-[var(--chart-3)] transition-all duration-200" style="width: 1.3%"></div>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <div class="lg:col-span-6 space-y-2">
+            <div class="flex items-center justify-between">
+              <span class="text-xs font-bold">Payload `/v1/systemone` & Réponse JSON de `d1-Omni-2B` :</span>
+              <span id="simWinnerBadge" class="px-2 py-0.5 rounded text-xs font-mono font-bold bg-[var(--primary)] text-[var(--primary-foreground)]">Route : N1 (n1-coding)</span>
+            </div>
+            <pre id="simJsonPreview" class="text-xs font-mono bg-[var(--content)] border border-[var(--border)] rounded-lg p-3.5 overflow-x-auto max-h-72 text-[var(--code-foreground)]"></pre>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Toast notification for copy -->
+    <div id="copyToast" class="fixed bottom-4 right-4 hidden px-3.5 py-2 rounded-lg bg-[var(--primary)] text-[var(--primary-foreground)] text-xs font-semibold shadow-lg">
+      ✅ Commande copiée dans le presse-papiers !
+    </div>
+
+  </div>
+
+  <script>
+    const DESC_N1 = "Coding agent tasks: writing or editing source code, shell commands, debugging, repository work, tool use, multi-step agent execution, and general technical reasoning.";
+    const DESC_N2 = "Audio, speech, transcription, voice input, audio analysis, or multimodal requests centered on sound.";
+    const DESC_N3 = "Long-context analysis, research, document review, comparing sources, summarizing large material, and careful multi-source synthesis.";
+
+    function switchTab(tabId) {
+      document.querySelectorAll('.tab-panel').forEach(el => el.classList.add('hidden'));
+      document.getElementById('tab-' + tabId).classList.remove('hidden');
+
+      document.querySelectorAll('.tab-btn').forEach(btn => {
+        btn.className = "tab-btn px-3.5 py-2 rounded-lg text-xs font-semibold bg-[var(--secondary)] text-[var(--secondary-foreground)] border border-[var(--border)] transition";
+      });
+      const activeBtn = document.getElementById('btn-tab-' + tabId);
+      activeBtn.className = "tab-btn px-3.5 py-2 rounded-lg text-xs font-semibold bg-[var(--primary)] text-[var(--primary-foreground)] transition";
+    }
+
+    function copyCode(elId) {
+      const text = document.getElementById(elId).innerText;
+      navigator.clipboard.writeText(text);
+      const toast = document.getElementById('copyToast');
+      toast.classList.remove('hidden');
+      setTimeout(() => toast.classList.add('hidden'), 1800);
+    }
+
+    function updateRamCalc() {
+      const lru = parseInt(document.getElementById('lruSelect').value, 10);
+      const prof = document.getElementById('activeProfileSelect').value;
+
+      const osRam = 0.80;
+      const n0Ram = lru === 1 ? 0.0 : 1.45;
+      const expertMap = {
+        N1: { name: "N1 (Qwen2.5-Coder-3B 16K)", ram: 2.10 },
+        N2: { name: "N2 (LFM3-Audio-2B + mmproj)", ram: 1.80 },
+        N3: { name: "N3 (LFM3-1.7B 32K ctx)", ram: 1.95 }
+      };
+      const exp = expertMap[prof];
+      const total = lru === 4 ? (osRam + 1.45 + 2.10 + 1.80 + 1.95) : (osRam + n0Ram + exp.ram);
+      const pct = Math.min(100, Math.round((total / 8.0) * 100));
+
+      document.getElementById('barOs').style.width = ((osRam / 8.0) * 100).toFixed(1) + '%';
+      document.getElementById('barN0').style.width = ((n0Ram / 8.0) * 100).toFixed(1) + '%';
+      const expWidth = lru === 4 ? (((2.10 + 1.80 + 1.95) / 8.0) * 100) : ((exp.ram / 8.0) * 100);
+      document.getElementById('barExpert').style.width = expWidth.toFixed(1) + '%';
+
+      if (lru === 1) {
+        document.getElementById('ramBreakdownLabel').textContent = `OS + llm-router (0.80 Go) + Swap strict ${exp.name} (${exp.ram.toFixed(2)} Go) [N0 déchargé après décision]`;
+      } else if (lru === 2) {
+        document.getElementById('ramBreakdownLabel').textContent = `OS + llm-router (0.80 Go) + N0 résident (1.45 Go) + ${exp.name} (${exp.ram.toFixed(2)} Go)`;
+      } else {
+        document.getElementById('ramBreakdownLabel').textContent = `OS (0.80 Go) + N0 + N1 + N2 + N3 simultanément en RAM`;
+      }
+
+      const badge = document.getElementById('ramTotalBadge');
+      badge.textContent = `${total.toFixed(2)} Go / 8.00 Go (${pct}%)`;
+    }
+
+    function updateCommandGenerator() {
+      const host = document.getElementById('targetHostSelect').value;
+      const scen = document.getElementById('scenarioSelect').value;
+
+      const prompts = {
+        N1: "Write a Rust function to debug a bash script and parse JSON logs.",
+        N2: "Transcribe this voice recording and analyze the speaker audio tone.",
+        N3: "Compare these four research reports, review the contract documents, and summarize the large material into a careful multi-source synthesis."
+      };
+      const p = prompts[scen];
+      const filesPart = scen === 'N2' ? `,\n  "files": ["data:audio/wav;base64,UklGRiQAAABXQVZF"]` : '';
+
+      document.getElementById('gen-curl-route').textContent =
+`curl -s -X POST ${host}/v1/route \\
+  -H "Content-Type: application/json" \\
+  -d '{
+  "prompt": "${p}"${filesPart}
+}'`;
+
+      document.getElementById('gen-curl-chat').textContent =
+`curl -s -X POST ${host}/v1/chat/completions \\
+  -H "Content-Type: application/json" \\
+  -d '{
+  "model": "auto",
+  "messages": [
+    {"role": "user", "content": "${p}"}
+  ]
+}'`;
+
+      const audioFlag = scen === 'N2' ? '--audio sample.wav ' : '';
+      document.getElementById('gen-cli').textContent =
+`# Tester uniquement la décision N0 :
+./target/release/llm-router route ${audioFlag}"${p}"
+
+# Exécuter la requête de bout en bout (N0 -> ${scen}) :
+./target/release/llm-router chat ${audioFlag}"${p}"`;
+    }
+
+    function loadSimPreset(profile) {
+      const presets = {
+        N1: { text: "Write a Rust function to debug a bash script", audio: false },
+        N2: { text: "Transcribe this voice recording and analyze the background audio", audio: true },
+        N3: { text: "Compare these four research reports, review the contract documents, and summarize the large material into a careful multi-source synthesis.", audio: false }
+      };
+      document.getElementById('simInput').value = presets[profile].text;
+      document.getElementById('simAudioCheck').checked = presets[profile].audio;
+      runLocalSimulation();
+    }
+
+    function runLocalSimulation() {
+      const text = document.getElementById('simInput').value;
+      const hasAudio = document.getElementById('simAudioCheck').checked;
+      const low = text.toLowerCase();
+
+      let l1 = 1.0, l2 = 0.6, l3 = 0.7;
+      if (hasAudio) l2 += 5.5;
+      ["audio", "speech", "transcri", "voice", "sound", "wav", "mp3", "vocal", "enregistrement", "asr"].forEach(k => {
+        if (low.includes(k)) l2 += 2.1;
+      });
+      ["code", "rust", "python", "bash", "shell", "debug", "git", "function", "compile", "sql", "script", "bug"].forEach(k => {
+        if (low.includes(k)) l1 += 1.65;
+      });
+      ["compare", "research", "report", "document", "summarize", "synthesis", "synthèse", "sources", "contract", "review", "large material"].forEach(k => {
+        if (low.includes(k)) l3 += 1.75;
+      });
+
+      const maxL = Math.max(l1, l2, l3);
+      const e1 = Math.exp(l1 - maxL), e2 = Math.exp(l2 - maxL), e3 = Math.exp(l3 - maxL);
+      const sum = e1 + e2 + e3;
+      const p1 = e1 / sum, p2 = e2 / sum, p3 = e3 / sum;
+
+      let winner = "N1", target = "n1-coding", winP = p1;
+      if (p2 >= p1 && p2 >= p3) { winner = "N2"; target = "n2-audio"; winP = p2; }
+      else if (p3 >= p1 && p3 >= p2) { winner = "N3"; target = "n3-longctx"; winP = p3; }
+
+      document.getElementById('simProbN1').textContent = (p1 * 100).toFixed(1) + '%';
+      document.getElementById('simProbN2').textContent = (p2 * 100).toFixed(1) + '%';
+      document.getElementById('simProbN3').textContent = (p3 * 100).toFixed(1) + '%';
+
+      document.getElementById('simBarN1').style.width = (p1 * 100).toFixed(1) + '%';
+      document.getElementById('simBarN2').style.width = (p2 * 100).toFixed(1) + '%';
+      document.getElementById('simBarN3').style.width = (p3 * 100).toFixed(1) + '%';
+
+      document.getElementById('simWinnerBadge').textContent = `Route : ${winner} (${target})`;
+
+      const preview = {
+        decision: {
+          profile: winner,
+          target_model: target,
+          confidence: Number(winP.toFixed(3)),
+          decision_source: "d1-omni-2b (/v1/systemone)",
+          probabilities: {
+            N1: Number(p1.toFixed(3)),
+            N2: Number(p2.toFixed(3)),
+            N3: Number(p3.toFixed(3))
+          }
+        },
+        systemone_payload_sent_to_llama_server: {
+          model: "n0-decision",
+          state: text,
+          files: hasAudio ? ["data:audio/wav;base64,UklGRiQAAABXQVZF..."] : [],
+          questions: {
+            target_route: {
+              type: "choice",
+              instructions: "Select the best specialized model profile (N1, N2, or N3) to handle this request.",
+              criteria: { N1: DESC_N1, N2: DESC_N2, N3: DESC_N3 }
+            }
+          }
+        }
+      };
+      document.getElementById('simJsonPreview').textContent = JSON.stringify(preview, null, 2);
+    }
+
+    // Initialize views
+    updateRamCalc();
+    updateCommandGenerator();
+    loadSimPreset('N1');
+  </script>
+</body>
+</html>

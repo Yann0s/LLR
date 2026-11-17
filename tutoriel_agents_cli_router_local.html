@@ -1,0 +1,476 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="color-scheme" content="light dark">
+  <title>Tutoriel Interactif — Brancher Antigravity, Mistral Vibe, Claude Code & Hermes sur LLM Router Local</title>
+  <script src="https://www.gstatic.com/antigravity/web/dev/tailwindcss.min.js"></script>
+</head>
+<body class="bg-[var(--background)] text-[var(--foreground)] antialiased p-6 m-0">
+  <div class="max-w-6xl mx-auto space-y-6">
+
+    <!-- Header & Endpoint Selector -->
+    <header class="bg-[var(--card)] border border-[var(--border)] rounded-xl p-6 space-y-4">
+      <div class="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4">
+        <div class="space-y-1.5">
+          <div class="flex flex-wrap items-center gap-2">
+            <span class="px-2.5 py-0.5 rounded-full text-xs font-semibold bg-[var(--primary)] text-[var(--primary-foreground)]">100% Local & Souverain</span>
+            <span class="px-2.5 py-0.5 rounded-full text-xs font-mono border border-[var(--border)] text-[var(--muted-foreground)]">OpenAI /v1/chat/completions + Anthropic /v1/messages</span>
+            <span class="px-2.5 py-0.5 rounded-full text-xs font-medium border border-[var(--border)] text-[var(--success)]">🟢 VPS 192.168.10.30:8081 Actif</span>
+          </div>
+          <h1 class="text-2xl font-bold tracking-tight">🔌 Tutoriel : Brancher les CLI & Agents Locaux sur `llm-router`</h1>
+          <p class="text-sm text-[var(--muted-foreground)]">
+            Configuration pas-à-pas pour connecter <strong>Antigravity</strong>, <strong>Mistral Vibe</strong>, <strong>Claude Code</strong> et <strong>Hermes Agent</strong> directement sur le routeur multi-modèles (<code>N0 d1-Omni-2B → N1 / N2 / N3</code>) sans aucun appel cloud externe.
+          </p>
+        </div>
+
+        <!-- Dynamic Endpoint Switcher -->
+        <div class="bg-[var(--content)] border border-[var(--border)] rounded-lg p-3 shrink-0 space-y-1.5 text-xs">
+          <label class="block font-semibold text-[var(--muted-foreground)]">Mode d'exécution des commandes :</label>
+          <select id="endpointMode" onchange="updateAllSnippets()" class="w-full bg-[var(--card)] border border-[var(--border)] rounded px-2.5 py-1.5 font-mono text-xs">
+            <option value="http://127.0.0.1:8081" selected>Exécution directe SUR le VPS (127.0.0.1:8081)</option>
+            <option value="http://192.168.10.30:8081">Exécution depuis le Mac via LAN (192.168.10.30:8081)</option>
+          </select>
+          <label class="block font-semibold text-[var(--muted-foreground)] pt-1">Modèle envoyé par l'Agent :</label>
+          <select id="modelMode" onchange="updateAllSnippets()" class="w-full bg-[var(--card)] border border-[var(--border)] rounded px-2.5 py-1.5 font-mono text-xs">
+            <option value="auto" selected>"auto" (Routage dynamique N0 -> N1/N2/N3)</option>
+            <option value="n1-coding">"n1-coding" (Épingler Qwen2.5-Coder-3B sans N0)</option>
+            <option value="n3-longctx">"n3-longctx" (Épingler LFM3-1.7B 256K sans N0)</option>
+          </select>
+        </div>
+      </div>
+
+      <!-- Navigation Tabs (1 per CLI/Agent + Evaluation Tab) -->
+      <nav class="flex flex-wrap gap-2 pt-2 border-t border-[var(--card-border)]">
+        <button onclick="switchTab('eval')" id="btn-eval" class="tab-btn px-3.5 py-2 rounded-lg text-xs font-semibold bg-[var(--primary)] text-[var(--primary-foreground)] transition">
+          📊 0. Évaluation & Comparatif
+        </button>
+        <button onclick="switchTab('antigravity')" id="btn-antigravity" class="tab-btn px-3.5 py-2 rounded-lg text-xs font-semibold bg-[var(--secondary)] text-[var(--secondary-foreground)] border border-[var(--border)] transition">
+          🚀 1. CLI & SDK Antigravity
+        </button>
+        <button onclick="switchTab('vibe')" id="btn-vibe" class="tab-btn px-3.5 py-2 rounded-lg text-xs font-semibold bg-[var(--secondary)] text-[var(--secondary-foreground)] border border-[var(--border)] transition">
+          🌪️ 2. CLI Mistral Vibe
+        </button>
+        <button onclick="switchTab('claude')" id="btn-claude" class="tab-btn px-3.5 py-2 rounded-lg text-xs font-semibold bg-[var(--secondary)] text-[var(--secondary-foreground)] border border-[var(--border)] transition">
+          🤖 3. CLI Claude Code
+        </button>
+        <button onclick="switchTab('hermes')" id="btn-hermes" class="tab-btn px-3.5 py-2 rounded-lg text-xs font-semibold bg-[var(--secondary)] text-[var(--secondary-foreground)] border border-[var(--border)] transition">
+          🪽 4. Agent Hermes (Nous)
+        </button>
+      </nav>
+    </header>
+
+    <!-- ===================================================================== -->
+    <!-- TAB 0: EVALUATION & BENCHMARK OF SIMPLICITY AND EFFICIENCY            -->
+    <!-- ===================================================================== -->
+    <section id="tab-eval" class="tab-panel space-y-6">
+      <div class="bg-[var(--card)] border border-[var(--border)] rounded-xl p-5 space-y-4">
+        <div class="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--card-border)] pb-3">
+          <div>
+            <h2 class="text-base font-bold">📊 Évaluation Comparative : Simplicité de Mise en Œuvre & Efficacité sur VPS CPU (8 Go RAM)</h2>
+            <p class="text-xs text-[var(--muted-foreground)]">Analyse technique de l'intégration des 4 outils face aux contraintes d'inférence CPU locale (Ryzen 5 5600G 4 vCPU, modèles 1.7B–3B Q4_K_M).</p>
+          </div>
+          <span class="px-2.5 py-1 rounded text-xs font-mono bg-[var(--content)] border border-[var(--border)]">Vitesse CPU : ~22 à 35 tokens/s en génération • ~350 tokens/s en prompt</span>
+        </div>
+
+        <!-- Comparison Matrix Table -->
+        <div class="overflow-x-auto">
+          <table class="w-full text-left border-collapse text-xs">
+            <thead>
+              <tr class="border-b border-[var(--border)] text-[var(--muted-foreground)] bg-[var(--content)]">
+                <th class="p-3 font-semibold">CLI / Agent</th>
+                <th class="p-3 font-semibold">Protocole & Endpoint Routeur</th>
+                <th class="p-3 font-semibold">Simplicité Config</th>
+                <th class="p-3 font-semibold">Surcharge Prompt Système</th>
+                <th class="p-3 font-semibold">Efficacité CPU / 8 Go RAM</th>
+                <th class="p-3 font-semibold">Mode de Routage Recommandé</th>
+              </tr>
+            </thead>
+            <tbody class="divide-y divide-[var(--card-border)]">
+              <tr>
+                <td class="p-3 font-bold">🪽 Agent Hermes<br><span class="font-normal text-[var(--muted-foreground)]">(Nous Research)</span></td>
+                <td class="p-3 font-mono">OpenAI REST<br><code>/v1/chat/completions</code></td>
+                <td class="p-3"><span class="px-2 py-0.5 rounded bg-[var(--success)] text-black font-bold">9.5 / 10 (Direct)</span><br><span class="text-[var(--muted-foreground)]">3 variables <code>hermes config</code></span></td>
+                <td class="p-3 font-mono text-[var(--success)]">Très faible (~350 tokens)</td>
+                <td class="p-3"><span class="font-bold text-[var(--success)]">Excellente (9 / 10)</span><br><span class="text-[var(--muted-foreground)]">Boucle ReAct sobre, très réactive sur CPU</span></td>
+                <td class="p-3 font-mono"><code>model = "auto"</code><br>(ou <code>n1-coding</code>)</td>
+              </tr>
+              <tr>
+                <td class="p-3 font-bold">🌪️ CLI Mistral Vibe<br><span class="font-normal text-[var(--muted-foreground)]">(vibe)</span></td>
+                <td class="p-3 font-mono">OpenAI REST<br><code>/v1/chat/completions</code></td>
+                <td class="p-3"><span class="px-2 py-0.5 rounded bg-[var(--success)] text-black font-bold">9.0 / 10 (Natif)</span><br><span class="text-[var(--muted-foreground)]">Fichier <code>~/.vibe/config.toml</code></span></td>
+                <td class="p-3 font-mono text-[var(--chart-1)]">Modérée (~1 200 tokens)</td>
+                <td class="p-3"><span class="font-bold text-[var(--chart-1)]">Très bonne (8.5 / 10)</span><br><span class="text-[var(--muted-foreground)]">TUI fluide, outils de fichiers bien supportés</span></td>
+                <td class="p-3 font-mono"><code>model = "auto"</code><br>(ou <code>n1-coding</code>)</td>
+              </tr>
+              <tr>
+                <td class="p-3 font-bold">🚀 Antigravity<br><span class="font-normal text-[var(--muted-foreground)]">(CLI / SDK Local)</span></td>
+                <td class="p-3 font-mono">OpenAI REST<br><code>LocalOpenAIAgentConfig</code></td>
+                <td class="p-3"><span class="px-2 py-0.5 rounded bg-[var(--chart-1)] text-black font-bold">8.5 / 10 (Preset)</span><br><span class="text-[var(--muted-foreground)]">Mode <code>.lightweight()</code> dédié</span></td>
+                <td class="p-3 font-mono text-[var(--success)]">Optimisée (~600 tokens via <code>.lightweight()</code>)</td>
+                <td class="p-3"><span class="font-bold text-[var(--success)]">Très bonne (8.5 / 10)</span><br><span class="text-[var(--muted-foreground)]">6 outils minimaux + compaction auto à 40K</span></td>
+                <td class="p-3 font-mono"><code>model = "auto"</code></td>
+              </tr>
+              <tr>
+                <td class="p-3 font-bold">🤖 CLI Claude Code<br><span class="font-normal text-[var(--muted-foreground)]">(claude)</span></td>
+                <td class="p-3 font-mono">Anthropic API<br><code>/v1/messages</code></td>
+                <td class="p-3"><span class="px-2 py-0.5 rounded bg-[var(--warning)] text-black font-bold">7.0 / 10 (Tuning requis)</span><br><span class="text-[var(--muted-foreground)]">Requiert <code>ATTRIBUTION_HEADER=0</code></span></td>
+                <td class="p-3 font-mono text-[var(--warning)]">Lourde (~4 000 à 8 000 tokens/tour)</td>
+                <td class="p-3"><span class="font-bold text-[var(--warning)]">Moyenne sur CPU (6 / 10)</span><br><span class="text-[var(--muted-foreground)]">Latence de pré-remplissage initiale de 8–15s</span></td>
+                <td class="p-3 font-mono">Épingler <code>n1-coding</code><br>(évite le double-swap LRU)</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      <!-- Crucial Architectural Insight Card: Thrashing vs Pinning & KV Cache -->
+      <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+        <div class="bg-[var(--card)] border border-[var(--border)] rounded-xl p-5 space-y-2.5">
+          <div class="flex items-center gap-2 text-sm font-bold text-[var(--primary)]">
+            <span>⚡ Optimisation #1 : `models_max = 2` vs `models_max = 1` pour les Agents Multi-Tours</span>
+          </div>
+          <p class="text-xs text-[var(--muted-foreground)] leading-relaxed">
+            Un agent de code (Mistral Vibe, Claude Code, Antigravity) effectue souvent <strong>5 à 15 appels consécutifs</strong> pour résoudre une tâche (lecture de fichier → édition → test bash → correction).
+          </p>
+          <ul class="text-xs space-y-1.5 list-disc pl-4 text-[var(--foreground)]">
+            <li>Avec <strong><code>models_max = 2</code></strong> (configuré par défaut dans <code>router.conf</code>), <strong>N0 (<code>d1-Omni-2B</code>, 1.4 Go) ET N1 (<code>Qwen2.5-Coder-3B</code>, 2.0 Go) restent tous les deux en RAM</strong> (~3.8 Go au total). Le routage N0 prend ~1.1s et le cache KV de N1 est intégralement conservé entre les tours !</li>
+            <li>Si la RAM est très contrainte (ex. un autre POC occupe déjà 9 Go sur le VPS), passez votre CLI en <strong><code>model = "n1-coding"</code></strong> : le routeur Rust détecte l'override explicite en <strong>0.01 ms</strong> sans solliciter N0, gardant 100% du cache KV de <code>Qwen2.5-Coder-3B</code> en mémoire.</li>
+          </ul>
+        </div>
+
+        <div class="bg-[var(--card)] border border-[var(--border)] rounded-xl p-5 space-y-2.5">
+          <div class="flex items-center gap-2 text-sm font-bold text-[var(--warning)]">
+            <span>🛡️ Optimisation #2 : Le piège du KV-Cache de Claude Code (`CLAUDE_CODE_ATTRIBUTION_HEADER=0`)</span>
+          </div>
+          <p class="text-xs text-[var(--muted-foreground)] leading-relaxed">
+            Par défaut, <strong>Claude Code</strong> injecte un en-tête dynamique de facturation au tout début du prompt système à chaque requête. Sur un moteur local CPU comme <code>llama-server</code>, cela invalide le cache KV des 5 000 premiers tokens à chaque tour (rendant l'agent 10x plus lent).
+          </p>
+          <ul class="text-xs space-y-1.5 list-disc pl-4 text-[var(--foreground)]">
+            <li><strong>Solution obligatoire</strong> : définir <code>"CLAUDE_CODE_ATTRIBUTION_HEADER": "0"</code> dans <code>~/.claude/settings.json</code>.</li>
+            <li><strong>Support natif <code>/v1/messages</code> ajouté</strong> : Notre routeur Rust <code>llm-router</code> sur <code>192.168.10.30:8081</code> expose désormais nativement <code>POST /v1/messages</code> (en plus de <code>/v1/chat/completions</code>) et le transmet directement à <code>llama-server</code>.</li>
+          </ul>
+        </div>
+      </div>
+    </section>
+
+    <!-- ===================================================================== -->
+    <!-- TAB 1: CLI & SDK ANTIGRAVITY                                          -->
+    <!-- ===================================================================== -->
+    <section id="tab-antigravity" class="tab-panel hidden space-y-6">
+      <div class="bg-[var(--card)] border border-[var(--border)] rounded-xl p-5 space-y-4">
+        <div class="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--card-border)] pb-3">
+          <div>
+            <h2 class="text-base font-bold">🚀 1. Brancher un Agent / CLI Antigravity en 100% Local sur le Routeur VPS</h2>
+            <p class="text-xs text-[var(--muted-foreground)]">Utilisation de <code>LocalOpenAIAgentConfig(...).lightweight()</code> avec la boucle interactive terminal intégrée.</p>
+          </div>
+          <span class="px-2.5 py-1 rounded text-xs font-semibold bg-[var(--content)] border border-[var(--border)] text-[var(--success)]">Simplicité : 8.5/10 • Efficacité : 8.5/10</span>
+        </div>
+
+        <p class="text-xs text-[var(--muted-foreground)] leading-relaxed">
+          Le SDK Google Antigravity fournit la classe <strong><code>LocalOpenAIAgentConfig</code></strong> spécialement conçue pour connecter l'agent autonome aux serveurs OpenAI-compatibles locaux sans aucune clé API cloud. La méthode <strong><code>.lightweight()</code></strong> élague automatiquement les instructions système verbeuses, restreint les outils aux 6 primitives essentielles (<code>view</code>, <code>edit</code>, <code>write</code>, <code>bash</code>, <code>list_dir</code>, <code>grep</code>) et active la compaction de contexte adaptée aux petits modèles locaux.
+        </p>
+
+        <div class="space-y-3">
+          <div class="bg-[var(--content)] border border-[var(--border)] rounded-lg p-3.5">
+            <div class="flex items-center justify-between mb-1.5">
+              <span class="text-xs font-bold text-[var(--primary)]">Étape 1 — Créer un environnement virtuel isolé (`venv`) sur le VPS</span>
+              <button onclick="copyCode('code-agy-venv')" class="px-2 py-0.5 rounded text-xs border border-[var(--border)] hover:bg-[var(--card)]">Copier</button>
+            </div>
+            <pre id="code-agy-venv" class="text-xs font-mono overflow-x-auto text-[var(--code-foreground)]">cd /home/test/LLMRouterLocal-Antigravity
+python3 -m venv .venv-agents
+source .venv-agents/bin/activate
+pip install -U pip google-antigravity</pre>
+          </div>
+
+          <div class="bg-[var(--content)] border border-[var(--border)] rounded-lg p-3.5">
+            <div class="flex items-center justify-between mb-1.5">
+              <span class="text-xs font-bold text-[var(--primary)]">Étape 2 — Créer le lanceur CLI interactif `agy_local_cli.py` branché sur le routeur</span>
+              <button onclick="copyCode('code-agy-script')" class="px-2 py-0.5 rounded text-xs border border-[var(--border)] hover:bg-[var(--card)]">Copier</button>
+            </div>
+            <pre id="code-agy-script" class="text-xs font-mono overflow-x-auto text-[var(--code-foreground)]"></pre>
+          </div>
+
+          <div class="bg-[var(--content)] border border-[var(--border)] rounded-lg p-3.5">
+            <div class="flex items-center justify-between mb-1.5">
+              <span class="text-xs font-bold text-[var(--primary)]">Étape 3 — Lancer le CLI Antigravity Local</span>
+              <button onclick="copyCode('code-agy-run')" class="px-2 py-0.5 rounded text-xs border border-[var(--border)] hover:bg-[var(--card)]">Copier</button>
+            </div>
+            <pre id="code-agy-run" class="text-xs font-mono overflow-x-auto text-[var(--code-foreground)]">source /home/test/LLMRouterLocal-Antigravity/.venv-agents/bin/activate
+python3 agy_local_cli.py</pre>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ===================================================================== -->
+    <!-- TAB 2: CLI MISTRAL VIBE                                               -->
+    <!-- ===================================================================== -->
+    <section id="tab-vibe" class="tab-panel hidden space-y-6">
+      <div class="bg-[var(--card)] border border-[var(--border)] rounded-xl p-5 space-y-4">
+        <div class="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--card-border)] pb-3">
+          <div>
+            <h2 class="text-base font-bold">🌪️ 2. Brancher le CLI Mistral Vibe (`vibe`) sur le Routeur VPS</h2>
+            <p class="text-xs text-[var(--muted-foreground)]">Configuration native via <code>~/.vibe/config.toml</code> avec provider OpenAI générique.</p>
+          </div>
+          <span class="px-2.5 py-1 rounded text-xs font-semibold bg-[var(--content)] border border-[var(--border)] text-[var(--success)]">Simplicité : 9.0/10 • Efficacité : 8.5/10</span>
+        </div>
+
+        <p class="text-xs text-[var(--muted-foreground)] leading-relaxed">
+          <strong>Mistral Vibe CLI</strong> (<code>mistral-vibe</code>) supporte nativement les serveurs locaux compatibles OpenAI dans son fichier <code>~/.vibe/config.toml</code>. Vous pouvez déclarer à la fois un alias <code>router-auto</code> (qui laisse le modèle de décision <strong>N0</strong> choisir entre N1, N2 et N3) et des alias dédiés (<code>router-coding</code>, <code>router-longctx</code>) pour changer de profil à la volée dans l'interface TUI.
+        </p>
+
+        <div class="space-y-3">
+          <div class="bg-[var(--content)] border border-[var(--border)] rounded-lg p-3.5">
+            <div class="flex items-center justify-between mb-1.5">
+              <span class="text-xs font-bold text-[var(--chart-1)]">Étape 1 — Installer `mistral-vibe` dans le venv sur le VPS</span>
+              <button onclick="copyCode('code-vibe-install')" class="px-2 py-0.5 rounded text-xs border border-[var(--border)] hover:bg-[var(--card)]">Copier</button>
+            </div>
+            <pre id="code-vibe-install" class="text-xs font-mono overflow-x-auto text-[var(--code-foreground)]">source /home/test/LLMRouterLocal-Antigravity/.venv-agents/bin/activate
+pip install -U mistral-vibe
+mkdir -p ~/.vibe</pre>
+          </div>
+
+          <div class="bg-[var(--content)] border border-[var(--border)] rounded-lg p-3.5">
+            <div class="flex items-center justify-between mb-1.5">
+              <span class="text-xs font-bold text-[var(--chart-1)]">Étape 2 — Configurer `~/.vibe/config.toml` vers le routeur Rust</span>
+              <button onclick="copyCode('code-vibe-config')" class="px-2 py-0.5 rounded text-xs border border-[var(--border)] hover:bg-[var(--card)]">Copier</button>
+            </div>
+            <pre id="code-vibe-config" class="text-xs font-mono overflow-x-auto text-[var(--code-foreground)]"></pre>
+          </div>
+
+          <div class="bg-[var(--content)] border border-[var(--border)] rounded-lg p-3.5">
+            <div class="flex items-center justify-between mb-1.5">
+              <span class="text-xs font-bold text-[var(--chart-1)]">Étape 3 — Lancer Mistral Vibe CLI en 100% local</span>
+              <button onclick="copyCode('code-vibe-run')" class="px-2 py-0.5 rounded text-xs border border-[var(--border)] hover:bg-[var(--card)]">Copier</button>
+            </div>
+            <pre id="code-vibe-run" class="text-xs font-mono overflow-x-auto text-[var(--code-foreground)]">vibe</pre>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ===================================================================== -->
+    <!-- TAB 3: CLI CLAUDE CODE                                                -->
+    <!-- ===================================================================== -->
+    <section id="tab-claude" class="tab-panel hidden space-y-6">
+      <div class="bg-[var(--card)] border border-[var(--border)] rounded-xl p-5 space-y-4">
+        <div class="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--card-border)] pb-3">
+          <div>
+            <h2 class="text-base font-bold">🤖 3. Brancher le CLI Claude Code (`claude`) sur le Routeur VPS</h2>
+            <p class="text-xs text-[var(--muted-foreground)]">Connexion directe sur l'endpoint Anthropic <code>POST /v1/messages</code> intégré à notre routeur Rust + <code>llama-server</code>.</p>
+          </div>
+          <span class="px-2.5 py-1 rounded text-xs font-semibold bg-[var(--content)] border border-[var(--border)] text-[var(--warning)]">Simplicité : 7.0/10 • Efficacité CPU : 6.0/10</span>
+        </div>
+
+        <p class="text-xs text-[var(--muted-foreground)] leading-relaxed">
+          Notre binaire Rust <code>llm-router</code> (port <code>8081</code>) expose désormais l'endpoint <strong><code>POST /v1/messages</code></strong> compatible avec l'API Anthropic Messages supportée par <code>llama-server</code>. En configurant <code>ANTHROPIC_BASE_URL</code> et en désactivant l'en-tête dynamique de facturation (<code>CLAUDE_CODE_ATTRIBUTION_HEADER=0</code>), Claude Code fonctionne en 100% local sans proxy tiers.
+        </p>
+
+        <div class="space-y-3">
+          <div class="bg-[var(--content)] border border-[var(--border)] rounded-lg p-3.5">
+            <div class="flex items-center justify-between mb-1.5">
+              <span class="text-xs font-bold text-[var(--chart-2)]">Étape 1 — Configurer `~/.claude/settings.json` (avec préservation du KV-Cache)</span>
+              <button onclick="copyCode('code-claude-config')" class="px-2 py-0.5 rounded text-xs border border-[var(--border)] hover:bg-[var(--card)]">Copier</button>
+            </div>
+            <pre id="code-claude-config" class="text-xs font-mono overflow-x-auto text-[var(--code-foreground)]"></pre>
+          </div>
+
+          <div class="bg-[var(--content)] border border-[var(--border)] rounded-lg p-3.5">
+            <div class="flex items-center justify-between mb-1.5">
+              <span class="text-xs font-bold text-[var(--chart-2)]">Étape 2 — Lancer Claude Code en ligne de commande</span>
+              <button onclick="copyCode('code-claude-run')" class="px-2 py-0.5 rounded text-xs border border-[var(--border)] hover:bg-[var(--card)]">Copier</button>
+            </div>
+            <pre id="code-claude-run" class="text-xs font-mono overflow-x-auto text-[var(--code-foreground)]"></pre>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ===================================================================== -->
+    <!-- TAB 4: AGENT HERMES (NOUS RESEARCH)                                   -->
+    <!-- ===================================================================== -->
+    <section id="tab-hermes" class="tab-panel hidden space-y-6">
+      <div class="bg-[var(--card)] border border-[var(--border)] rounded-xl p-5 space-y-4">
+        <div class="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--card-border)] pb-3">
+          <div>
+            <h2 class="text-base font-bold">🪽 4. Brancher l'Agent Hermes (Nous Research) sur le Routeur VPS</h2>
+            <p class="text-xs text-[var(--muted-foreground)]">Configuration native via <code>hermes config</code> ou variables d'environnement <code>OPENAI_BASE_URL</code>.</p>
+          </div>
+          <span class="px-2.5 py-1 rounded text-xs font-semibold bg-[var(--content)] border border-[var(--border)] text-[var(--success)]">Simplicité : 9.5/10 • Efficacité : 9.0/10</span>
+        </div>
+
+        <p class="text-xs text-[var(--muted-foreground)] leading-relaxed">
+          <strong>Hermes Agent</strong> est particulièrement adapté à notre architecture CPU 8 Go RAM : son prompt système est léger, ses appels d'outils suivent le format standard supporté par <code>Qwen2.5-Coder-3B</code> et <code>LFM3-1.7B</code>, et il tire pleinement parti du routage automatique <code>"model": "auto"</code> (basculant vers <strong>N1</strong> lorsqu'il code ou exécute du shell, vers <strong>N2</strong> s'il traite de l'audio et vers <strong>N3</strong> lorsqu'il synthétise de la documentation).
+        </p>
+
+        <div class="space-y-3">
+          <div class="bg-[var(--content)] border border-[var(--border)] rounded-lg p-3.5">
+            <div class="flex items-center justify-between mb-1.5">
+              <span class="text-xs font-bold text-[var(--chart-3)]">Étape 1 — Installer Hermes Agent dans le venv du VPS</span>
+              <button onclick="copyCode('code-hermes-install')" class="px-2 py-0.5 rounded text-xs border border-[var(--border)] hover:bg-[var(--card)]">Copier</button>
+            </div>
+            <pre id="code-hermes-install" class="text-xs font-mono overflow-x-auto text-[var(--code-foreground)]">source /home/test/LLMRouterLocal-Antigravity/.venv-agents/bin/activate
+pip install -U hermes-agent openai</pre>
+          </div>
+
+          <div class="bg-[var(--content)] border border-[var(--border)] rounded-lg p-3.5">
+            <div class="flex items-center justify-between mb-1.5">
+              <span class="text-xs font-bold text-[var(--chart-3)]">Étape 2 — Pointer Hermes vers le routeur `llm-router`</span>
+              <button onclick="copyCode('code-hermes-config')" class="px-2 py-0.5 rounded text-xs border border-[var(--border)] hover:bg-[var(--card)]">Copier</button>
+            </div>
+            <pre id="code-hermes-config" class="text-xs font-mono overflow-x-auto text-[var(--code-foreground)]"></pre>
+          </div>
+
+          <div class="bg-[var(--content)] border border-[var(--border)] rounded-lg p-3.5">
+            <div class="flex items-center justify-between mb-1.5">
+              <span class="text-xs font-bold text-[var(--chart-3)]">Étape 3 — Démarrer l'Agent Hermes en mode autonome local</span>
+              <button onclick="copyCode('code-hermes-run')" class="px-2 py-0.5 rounded text-xs border border-[var(--border)] hover:bg-[var(--card)]">Copier</button>
+            </div>
+            <pre id="code-hermes-run" class="text-xs font-mono overflow-x-auto text-[var(--code-foreground)]"></pre>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Toast Notification -->
+    <div id="copyToast" class="fixed bottom-4 right-4 hidden px-3.5 py-2 rounded-lg bg-[var(--primary)] text-[var(--primary-foreground)] text-xs font-semibold shadow-lg">
+      ✅ Copié dans le presse-papiers !
+    </div>
+
+  </div>
+
+  <script>
+    function switchTab(tabId) {
+      document.querySelectorAll('.tab-panel').forEach(el => el.classList.add('hidden'));
+      document.getElementById('tab-' + tabId).classList.remove('hidden');
+
+      document.querySelectorAll('.tab-btn').forEach(btn => {
+        btn.className = "tab-btn px-3.5 py-2 rounded-lg text-xs font-semibold bg-[var(--secondary)] text-[var(--secondary-foreground)] border border-[var(--border)] transition";
+      });
+      const activeBtn = document.getElementById('btn-' + tabId);
+      activeBtn.className = "tab-btn px-3.5 py-2 rounded-lg text-xs font-semibold bg-[var(--primary)] text-[var(--primary-foreground)] transition";
+    }
+
+    function copyCode(elId) {
+      const text = document.getElementById(elId).innerText;
+      navigator.clipboard.writeText(text);
+      const toast = document.getElementById('copyToast');
+      toast.classList.remove('hidden');
+      setTimeout(() => toast.classList.add('hidden'), 1800);
+    }
+
+    function updateAllSnippets() {
+      const base = document.getElementById('endpointMode').value;
+      const model = document.getElementById('modelMode').value;
+
+      // 1. Antigravity SDK/CLI snippet
+      document.getElementById('code-agy-script').textContent =
+`cat << 'EOF' > /home/test/LLMRouterLocal-Antigravity/agy_local_cli.py
+import asyncio
+import os
+from google.antigravity import Agent, LocalOpenAIAgentConfig
+from google.antigravity.hooks import policy
+from google.antigravity.utils.interactive import run_interactive_loop
+
+async def main():
+    workspace = os.path.abspath(".")
+    # .lightweight() optimise le prompt système et active les 6 outils de code essentiels
+    config = LocalOpenAIAgentConfig(
+        model="${model}",
+        base_url="${base}/v1",
+        workspaces=[workspace],
+        policies=[policy.allow_all()],
+    ).lightweight()
+
+    print("🚀 Antigravity Local Agent connecté à ${base}/v1 (modèle: ${model})")
+    async with Agent(config=config) as agent:
+        await run_interactive_loop(agent)
+
+if __name__ == "__main__":
+    asyncio.run(main())
+EOF`;
+
+      // 2. Mistral Vibe config.toml snippet
+      document.getElementById('code-vibe-config').textContent =
+`cat << 'EOF' > ~/.vibe/config.toml
+active_model = "local-router"
+textual_theme = "textual-dark"
+auto_compact_threshold = 24000
+
+[[providers]]
+name = "llm-router-vps"
+api_base = "${base}/v1"
+api_key_env_var = ""
+api_style = "openai"
+backend = "generic"
+
+[[models]]
+name = "${model}"
+provider = "llm-router-vps"
+alias = "local-router"
+input_price = 0.0
+output_price = 0.0
+
+[[models]]
+name = "n1-coding"
+provider = "llm-router-vps"
+alias = "local-coding-pinned"
+input_price = 0.0
+output_price = 0.0
+EOF`;
+
+      // 3. Claude Code settings.json snippet
+      const claudeModel = model === 'auto' ? 'n1-coding' : model;
+      document.getElementById('code-claude-config').textContent =
+`mkdir -p ~/.claude
+cat << 'EOF' > ~/.claude/settings.json
+{
+  "model": "${claudeModel}",
+  "env": {
+    "ANTHROPIC_BASE_URL": "${base}",
+    "ANTHROPIC_API_KEY": "local-router-key",
+    "ANTHROPIC_AUTH_TOKEN": "local-router-key",
+    "CLAUDE_CODE_ATTRIBUTION_HEADER": "0",
+    "CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC": "1",
+    "ANTHROPIC_DEFAULT_SONNET_MODEL": "${claudeModel}",
+    "ANTHROPIC_DEFAULT_HAIKU_MODEL": "${claudeModel}",
+    "ANTHROPIC_DEFAULT_OPUS_MODEL": "${claudeModel}"
+  },
+  "availableModels": [
+    "auto",
+    "n1-coding",
+    "n2-audio",
+    "n3-longctx"
+  ]
+}
+EOF`;
+
+      document.getElementById('code-claude-run').textContent =
+`export ANTHROPIC_BASE_URL="${base}"
+export ANTHROPIC_API_KEY="local-router-key"
+export CLAUDE_CODE_ATTRIBUTION_HEADER=0
+
+# Démarrer Claude Code sur le modèle sélectionné :
+claude --model ${claudeModel}`;
+
+      // 4. Hermes Agent snippet
+      document.getElementById('code-hermes-config').textContent =
+`hermes config set provider custom
+hermes config set openai.base_url ${base}/v1
+hermes config set openai.api_key local-router-key
+hermes config set openai.model ${model}`;
+
+      document.getElementById('code-hermes-run').textContent =
+`export OPENAI_BASE_URL="${base}/v1"
+export OPENAI_API_KEY="local-router-key"
+
+# Lancer l'agent Hermes :
+hermes`;
+    }
+
+    updateAllSnippets();
+  </script>
+</body>
+</html>

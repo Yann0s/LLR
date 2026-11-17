@@ -1,0 +1,18 @@
+# Rust build artifacts
+/target/
+**/*.rs.bk
+
+# Downloaded GGUF models and binaries
+/models/*.gguf
+/models/*.part
+/bin/
+
+# Local virtual environments
+.venv/
+.venv-*/
+venv/
+
+# Backup files & OS metadata
+*.bak
+.DS_Store
+._*
