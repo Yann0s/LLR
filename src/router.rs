@@ -158,20 +158,29 @@ impl RouterEngine {
             files.push(audio_str.to_string());
         }
 
-        // OpenAI `/v1/chat/completions` messages array
+        // OpenAI `/v1/chat/completions` & Anthropic `/v1/messages` messages array.
+        // Skip bulky `system` prompts (e.g. Hermes / Claude Code tool schemas) so N0 classifies the actual user intent
+        // without overflowing d1-Omni-2B's 8192-token context window.
         if let Some(msgs) = req_json.get("messages").and_then(|v| v.as_arr()) {
+            let mut user_texts = Vec::new();
+            let mut fallback_texts = Vec::new();
             for msg in msgs {
+                let role = msg.get_str("role").unwrap_or("user");
+                if role == "system" || role == "developer" {
+                    continue;
+                }
+                let mut msg_chunks = Vec::new();
                 if let Some(content_str) = msg.get_str("content") {
                     if content_str.contains("<__media__>") || content_str.contains("data:audio/") {
                         has_audio = true;
                     }
-                    texts.push(content_str.to_string());
+                    msg_chunks.push(content_str.to_string());
                 } else if let Some(parts) = msg.get("content").and_then(|v| v.as_arr()) {
                     for part in parts {
                         let ptype = part.get_str("type").unwrap_or("");
                         if ptype == "text" {
                             if let Some(t) = part.get_str("text") {
-                                texts.push(t.to_string());
+                                msg_chunks.push(t.to_string());
                             }
                         } else if ptype == "input_audio" || ptype == "audio" || ptype == "audio_url" {
                             has_audio = true;
@@ -187,6 +196,19 @@ impl RouterEngine {
                         }
                     }
                 }
+                let joined = msg_chunks.join("\n");
+                if !joined.is_empty() {
+                    if role == "user" {
+                        user_texts.push(joined);
+                    } else {
+                        fallback_texts.push(joined);
+                    }
+                }
+            }
+            if let Some(last_user) = user_texts.last() {
+                texts.push(last_user.clone());
+            } else if let Some(last_fb) = fallback_texts.last() {
+                texts.push(last_fb.clone());
             }
         }
 
@@ -216,7 +238,9 @@ impl RouterEngine {
 
         // 1. Try querying LiquidAI d1-Omni-2B / d1-2B on llama-server `/v1/systemone`
         if !self.config.mock_backend {
-            let sys1_payload = self.build_systemone_payload(&state, &files);
+            // Cap the state sent to N0 (d1-Omni-2B has 8192 ctx) to avoid slow prefill or context overflow
+            let n0_state: String = state.chars().take(6000).collect();
+            let sys1_payload = self.build_systemone_payload(&n0_state, &files);
             let body_str = sys1_payload.to_json_string();
             if let Ok(resp) = http_request_backend(
                 &self.config.backend_host,
@@ -224,7 +248,7 @@ impl RouterEngine {
                 "POST",
                 "/v1/systemone",
                 Some(&body_str),
-                12,
+                60,
             ) {
                 if resp.status == 200 {
                     if let Ok(parsed) = JsonVal::parse(&resp.body_str()) {
@@ -629,7 +653,7 @@ impl RouterEngine {
                 "POST",
                 endpoint_path,
                 Some(&payload),
-                180,
+                1800,
             ) {
                 if resp.status == 200 {
                     if let Ok(mut backend_json) = JsonVal::parse(&resp.body_str()) {

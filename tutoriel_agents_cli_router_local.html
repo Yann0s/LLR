@@ -457,14 +457,21 @@ claude --model ${claudeModel}`;
 
       // 4. Hermes Agent snippet
       document.getElementById('code-hermes-config').textContent =
-`hermes config set provider custom
-hermes config set openai.base_url ${base}/v1
-hermes config set openai.api_key local-router-key
-hermes config set openai.model ${model}`;
+`hermes config set model.provider custom
+hermes config set model.base_url ${base}/v1
+hermes config set OPENAI_API_KEY local-router-key
+hermes config set model.default ${model}
+
+# (Recommandé sur CPU) Réduire le prompt système (13K+ tokens par défaut) dans ~/.hermes/config.yaml :
+# agent:
+#   disabled_toolsets: [web, browser, memory, mcp]
+# Vérifier le poids du prompt : hermes prompt-size`;
 
       document.getElementById('code-hermes-run').textContent =
-`export OPENAI_BASE_URL="${base}/v1"
+`# IMPORTANT : pointer sur /v1 (et NON /v1/route)
+export OPENAI_BASE_URL="${base}/v1"
 export OPENAI_API_KEY="local-router-key"
+export HERMES_STREAM_READ_TIMEOUT=1800
 
 # Lancer l'agent Hermes :
 hermes`;

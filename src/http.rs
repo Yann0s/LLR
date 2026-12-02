@@ -279,7 +279,7 @@ pub fn stream_proxy_backend(
     let addr = format!("{}:{}", host, port);
     let mut backend = TcpStream::connect(&addr)
         .map_err(|e| format!("Backend stream connect error ({}): {}", addr, e))?;
-    let _ = backend.set_read_timeout(Some(Duration::from_secs(300)));
+    let _ = backend.set_read_timeout(Some(Duration::from_secs(1800)));
 
     let req_str = format!(
         "POST {} HTTP/1.1\r\nHost: {}:{}\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}",
