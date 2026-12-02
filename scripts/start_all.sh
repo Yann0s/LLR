@@ -10,8 +10,9 @@ set -euo pipefail
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$ROOT_DIR"
 
-export PATH="$ROOT_DIR/bin:$HOME/.cargo/bin:$PATH"
+export PATH="$ROOT_DIR/bin:$HOME/.cargo/bin:/opt/homebrew/bin:/usr/local/bin:$PATH"
 export LD_LIBRARY_PATH="$ROOT_DIR/bin:${LD_LIBRARY_PATH:-}"
+export DYLD_LIBRARY_PATH="$ROOT_DIR/bin:${DYLD_LIBRARY_PATH:-}"
 
 BACKEND_PORT="${BACKEND_PORT:-8082}"
 ROUTER_PORT="${ROUTER_PORT:-8081}"
