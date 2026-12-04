@@ -13,6 +13,8 @@ Le système repose sur deux composants natifs :
 2. **`llama-server`** (`llama.cpp` b9620+ / v0.8.0+) lancé en **mode routeur multi-modèles LRU** (`--models-preset config/models.ini --models-max 2`) :
    - Charge dynamiquement les modèles GGUF à la demande et décharge automatiquement le modèle le moins récemment utilisé (LRU) afin de ne **jamais dépasser les 8 Go de RAM**.
 
+**Le test et la redirection fonctionnent bien via la page web, pour le reste 8 Go en CPU, faut pas etre exigent**
+
 ### Cartographie des Modèles (N0 → N1, N2, N3)
 
 | Profil | Rôle & Critère de décision | Modèle GGUF sélectionné (Q4_K_M) | Disque (SSD) | RAM CPU Active |
